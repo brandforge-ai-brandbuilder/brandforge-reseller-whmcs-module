@@ -113,6 +113,19 @@ A customer can hold more than one BrandForge package at once — ordering a seco
 
 **Upgrading/downgrading across Product Groups:** WHMCS's native upgrade/downgrade picker in the client area is scoped to a product's own Product Group. If you want customers switching between two packages in one click (e.g. Solo → Agency), put them in the same Product Group when setting up pricing. Packages in different groups can still be ordered independently — they just won't show up in each other's upgrade picker.
 
+### Real-time sync hooks
+
+Some WHMCS changes never run a module command. `modules/servers/brandforge/hooks.php` (loaded by WHMCS automatically, no extra install step) tells Godmode about them right away via `POST /provision/sync_service`:
+
+| WHMCS hook | When | What Godmode does |
+|---|---|---|
+| `CancellationRequest` | Customer or admin submits a cancellation request | Records the pending request (type, reason, date) on the plan. The plan **stays active** — it is only terminated when WHMCS processes the request and runs TerminateAccount as usual |
+| `ServiceEdit` | Admin saves a service, e.g. changes the status dropdown by hand | Mirrors the status (Suspended/Fraud → suspended, Active → reactivated, Terminated/Cancelled → archived) and clears a cancellation request the admin deleted |
+| `ServiceDelete` | Service deleted in WHMCS | Archives the plan |
+| `ClientClose` | Client closed (WHMCS cancels all their services) | Archives each of the client's plans |
+
+Each call sends the service's full current state, so repeats are harmless. Calls time out after 5 seconds and never throw: if Godmode is unreachable the WHMCS page still works, the request/response is in the Module Log and a `BrandForge: could not sync …` line is written to the Activity Log. Only services provisioned by this module are synced; WHMCS product addons are not covered yet.
+
 ---
 
 ## Client Area Dashboard
@@ -193,7 +206,9 @@ The `profile` query param carries `user`, `entity`, `package`, and `credits` fro
 modules/
 ├── servers/brandforge/
 │   ├── brandforge.php              # Module entry point — all WHMCS lifecycle hooks
+│   ├── hooks.php                   # WHMCS hooks → Godmode sync_service (no module command)
 │   ├── lib/
+│   │   ├── ServiceSync.php         # Builds and sends a service's current state for hooks.php
 │   │   ├── GodmodeClient.php       # HTTP client (Bearer auth, timeouts, error handling)
 │   │   ├── SsoHandler.php          # SSO URL generation with profile encoding
 │   │   ├── ServiceRepository.php   # mod_brandforge_services CRUD + migration
@@ -233,6 +248,7 @@ modules/
 | `POST` | `/api/godmode/v1/provision/terminate` | TerminateAccount — only as a safety confirmation when a customer's last remaining package is terminated |
 | `POST` | `/api/godmode/v1/provision/change_package` | Not called by the module's hooks — replaces every active plan on an account, unsafe once a customer can hold more than one. See Service Lifecycle |
 | `POST` | `/api/godmode/v1/provision/sso` | Launch BrandForge / View Workspace |
+| `POST` | `/api/godmode/v1/provision/sync_service` | `hooks.php` — cancellation requests, manual status changes, deleted services, closed clients. See Real-time sync hooks |
 
 > The `/provision/status` endpoint is optional. If unavailable, the client area dashboard degrades gracefully — credits and workspace sections are hidden but all other functionality continues normally.
 

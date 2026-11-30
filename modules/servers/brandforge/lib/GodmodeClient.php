@@ -15,12 +15,25 @@ class GodmodeClient
     private string $apiUrl;
     private string $apiKey;
     private Logger $logger;
+    private int $timeout;
+    private int $connectTimeout;
 
-    public function __construct(string $apiUrl, string $apiKey, Logger $logger)
-    {
-        $this->apiUrl  = rtrim($apiUrl, '/');
-        $this->apiKey  = $apiKey;
-        $this->logger  = $logger;
+    /**
+     * Module commands keep the default 30s/10s. Hooks (see ServiceSync) pass
+     * short timeouts, because they run inside a live WHMCS page request.
+     */
+    public function __construct(
+        string $apiUrl,
+        string $apiKey,
+        Logger $logger,
+        int $timeout = self::TIMEOUT_SECONDS,
+        int $connectTimeout = self::CONNECT_TIMEOUT
+    ) {
+        $this->apiUrl         = rtrim($apiUrl, '/');
+        $this->apiKey         = $apiKey;
+        $this->logger         = $logger;
+        $this->timeout        = $timeout;
+        $this->connectTimeout = $connectTimeout;
     }
 
     // -----------------------------------------------------------------------
@@ -129,6 +142,16 @@ class GodmodeClient
      *
      * @param string $returnPath  Optional path on the BrandForge app to land on after login.
      */
+    /**
+     * POST /api/godmode/v1/provision/sync_service
+     * Push the current WHMCS state of one service (sent from hooks.php,
+     * built by ServiceSync::snapshot()). Safe to send repeatedly.
+     */
+    public function syncService(array $payload): array
+    {
+        return $this->request('POST', '/api/godmode/v1/provision/sync_service', $payload, 'SyncService');
+    }
+
     public function sso(string $serviceId, string $returnPath = ''): array
     {
         $payload = ['service_id' => $serviceId];
@@ -158,8 +181,8 @@ class GodmodeClient
         curl_setopt_array($ch, [
             CURLOPT_URL            => $url,
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT        => self::TIMEOUT_SECONDS,
-            CURLOPT_CONNECTTIMEOUT => self::CONNECT_TIMEOUT,
+            CURLOPT_TIMEOUT        => $this->timeout,
+            CURLOPT_CONNECTTIMEOUT => $this->connectTimeout,
             CURLOPT_HTTPHEADER     => $headers,
             CURLOPT_SSL_VERIFYPEER    => true,
             CURLOPT_SSL_VERIFYHOST    => 2,
