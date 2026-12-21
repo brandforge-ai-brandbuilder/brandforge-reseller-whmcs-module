@@ -1,0 +1,9 @@
+# Weekly update pull requests. Security updates also need Dependabot alerts and
+# security updates switched on in the repository settings.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
