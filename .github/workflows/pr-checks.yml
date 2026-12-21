@@ -1,0 +1,51 @@
+# Checks every pull request before it can merge. Branch protection lists
+# "Secret scan" and "Commit messages" as required checks.
+name: PR checks
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks
+        run: |
+          curl -sSfL -o gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz" | sha256sum --check
+          tar -xzf gitleaks.tar.gz gitleaks
+      - name: Scan this pull request's commits
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: ./gitleaks git --redact --no-banner --log-opts="$BASE..$HEAD"
+
+  commit-messages:
+    name: Commit messages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Every commit says what changed
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        # Commits from before this rule existed are not checked.
+        run: |
+          status=0
+          commits=$(git rev-list --no-merges --since=2026-12-22 "$BASE..$HEAD")
+          for sha in $commits; do
+            if ! sh .githooks/check-commit-message.sh "$(git log -1 --format=%s "$sha")"; then
+              echo "  in commit $sha" >&2
+              status=1
+            fi
+          done
+          exit $status

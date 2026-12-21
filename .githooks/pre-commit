@@ -1,0 +1,16 @@
+#!/bin/sh
+# Blocks a commit that adds a secret (API key, token, private key, .env value).
+# Needs gitleaks on the machine: brew install gitleaks
+# A false alarm can be ignored by adding its fingerprint to .gitleaksignore.
+if command -v gitleaks >/dev/null 2>&1; then
+  if ! gitleaks git --pre-commit --staged --redact --no-banner; then
+    echo "" >&2
+    echo "gitleaks found what looks like a secret in this commit. Move it to an .env file" >&2
+    echo "(never committed) and commit again. If it is not a secret, add its fingerprint" >&2
+    echo "to .gitleaksignore." >&2
+    exit 1
+  fi
+else
+  echo "warning: gitleaks is not installed, so this commit was not checked for secrets." >&2
+  echo "Install it with: brew install gitleaks" >&2
+fi

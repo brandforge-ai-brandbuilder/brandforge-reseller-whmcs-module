@@ -1,0 +1,4 @@
+#!/bin/sh
+# Rejects commit messages that do not say what changed (see check-commit-message.sh).
+subject=$(grep -v '^#' "$1" | head -n 1)
+exec sh "$(dirname "$0")/check-commit-message.sh" "$subject"
