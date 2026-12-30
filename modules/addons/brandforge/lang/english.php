@@ -125,6 +125,18 @@ $_ADDONLANG['bf_cfg_api_key']         = 'Godmode API Key';
 $_ADDONLANG['bf_cfg_api_key_desc']    = 'Bearer token used for all Godmode API requests';
 $_ADDONLANG['bf_cfg_debug_mode']      = 'Debug Mode';
 $_ADDONLANG['bf_cfg_debug_mode_desc'] = 'Write verbose API logs to the WHMCS Module Log';
+$_ADDONLANG['bf_cfg_brand_name']        = 'Brand Name';
+$_ADDONLANG['bf_cfg_brand_name_desc']   = 'Product name your customers see in the client area and on the Launch button. Applies to every BrandForge product unless the product sets its own.';
+$_ADDONLANG['bf_cfg_powered_by']        = 'Powered By Name';
+$_ADDONLANG['bf_cfg_powered_by_desc']   = 'Your company name for the dashboard footer\'s "Powered by" line. Leave blank to use Brand Name.';
+$_ADDONLANG['bf_cfg_brand_color']       = 'Brand Primary Color';
+$_ADDONLANG['bf_cfg_brand_color_desc']  = 'Hex colour for buttons and accents, e.g. #6366f1';
+$_ADDONLANG['bf_cfg_brand_accent']      = 'Brand Accent Color';
+$_ADDONLANG['bf_cfg_brand_accent_desc'] = 'Gradient end colour (hex). Leave blank for a solid primary colour.';
+$_ADDONLANG['bf_cfg_frontend_url']      = 'Frontend App URL';
+$_ADDONLANG['bf_cfg_frontend_url_desc'] = 'Your branded app URL, e.g. https://app.yourdomain.com. Leave blank to use the default BrandForge URL.';
+$_ADDONLANG['bf_cfg_language']          = 'Client Area Language';
+$_ADDONLANG['bf_cfg_language_desc']     = 'Language for the client-area dashboard and SSO page. Non-English texts are AI-drafted; have a native speaker review them.';
 
 // Activate / Deactivate lifecycle messages
 $_ADDONLANG['bf_activated']        = 'BrandForge Package Sync activated. Package and service mapping tables created.';

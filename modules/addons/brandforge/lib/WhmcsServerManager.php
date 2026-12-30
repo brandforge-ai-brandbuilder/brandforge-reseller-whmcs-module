@@ -76,6 +76,27 @@ class WhmcsServerManager
         return $serverId;
     }
 
+    /**
+     * Keep the BrandForge server record in step with the addon's API URL and
+     * key, which is where the reseller enters (and later regenerates) them.
+     * Every product reads its credentials from this record.
+     */
+    public static function syncCredentials(string $apiUrl, string $apiKey): void
+    {
+        $server = self::getServer();
+        if ($server === null) {
+            return;
+        }
+
+        $hostname = preg_replace('#^https?://#i', '', rtrim($apiUrl, '/'));
+        if ($server->hostname !== $hostname || (string) decrypt($server->password) !== $apiKey) {
+            Capsule::table('tblservers')->where('id', $server->id)->update([
+                'hostname' => $hostname,
+                'password' => encrypt($apiKey),
+            ]);
+        }
+    }
+
     /** Delete all BrandForge server records and their group memberships. */
     public static function deleteAll(): void
     {

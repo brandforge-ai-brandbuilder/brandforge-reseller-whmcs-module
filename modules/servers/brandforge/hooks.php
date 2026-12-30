@@ -30,6 +30,7 @@ require_once $libDir . 'Logger.php';
 require_once $libDir . 'GodmodeClient.php';
 require_once $libDir . 'PackageLookup.php';
 require_once $libDir . 'ServiceRepository.php';
+require_once $libDir . 'Settings.php';
 require_once $libDir . 'ServiceSync.php';
 
 use BrandForge\ServiceSync;

@@ -68,33 +68,33 @@ class WhmcsProductManager
     }
 
     /**
-     * Create a fully-configured product: server module, server group, and all
-     * module config options set automatically. Used by One-Click Setup so the
-     * reseller does not need to configure each product manually.
+     * Create a product wired to the BrandForge module and server group. Used
+     * by One-Click Setup so the reseller does not need to configure each
+     * product manually.
+     *
+     * Nothing goes in Module Settings: credentials come from the BrandForge
+     * server record and branding from the addon's global settings (see
+     * servers/brandforge/lib/Settings.php).
      *
      * If a product with the same name already exists in the BrandForge group
-     * it is reused and its configoptions are refreshed (find-or-create).
-     * This makes One-Click Setup / Create All Products idempotent — running it
-     * after a Reset or a re-sync never creates duplicates.
+     * it is reused (find-or-create), so One-Click Setup / Create All Products
+     * never creates duplicates.
      *
      * @throws \RuntimeException
      */
-    public static function createProductFull(
-        string $name,
-        int    $serverGroupId,
-        string $apiUrl,
-        string $apiKey
-    ): int {
+    public static function createProductFull(string $name, int $serverGroupId): int
+    {
         $gid = self::getOrCreateGroup();
 
         // Return existing product if one with this name is already in the group.
         $existing = self::findProductInGroup($name, $gid);
         if ($existing !== null) {
-            // Refresh configoptions so credentials stay in sync.
-            Capsule::table('tblproducts')->where('id', $existing)->update([
-                'configoption1' => $apiUrl,
-                'configoption2' => $apiKey,
-            ]);
+            // Older setups left the server group empty; attach it so new
+            // services get the server record's credentials.
+            Capsule::table('tblproducts')
+                ->where('id', $existing)
+                ->where('servergroup', 0)
+                ->update(['servergroup' => $serverGroupId]);
             return $existing;
         }
 
@@ -116,15 +116,8 @@ class WhmcsProductManager
 
         $pid = (int) $result['pid'];
 
-        // AddProduct does not persist module configoptions — write directly.
-        Capsule::table('tblproducts')->where('id', $pid)->update([
-            'configoption1' => $apiUrl,
-            'configoption2' => $apiKey,
-            'configoption3' => '',
-            'configoption4' => 'BrandForge',
-            'configoption5' => '#6366f1',
-            'configoption8' => 'english', // Client Area Language — see brandforge_ConfigOptions()
-        ]);
+        // AddProduct does not set the server group: write it directly.
+        Capsule::table('tblproducts')->where('id', $pid)->update(['servergroup' => $serverGroupId]);
 
         return $pid;
     }

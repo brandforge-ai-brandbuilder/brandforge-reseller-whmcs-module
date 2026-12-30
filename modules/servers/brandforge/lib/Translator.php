@@ -9,13 +9,20 @@ namespace BrandForge;
  * modules (unlike addon modules' automatic lang/{admin language}.php ->
  * $_ADDONLANG) — confirmed against WHMCS's own official sample provisioning
  * module, which ships no lang/ folder at all. So this is a self-built
- * loader: language is decided by the product's own "Client Area Language"
- * config option (see brandforge_ConfigOptions() in brandforge.php), not by
- * anything WHMCS exposes about the client's own language preference.
+ * loader: language is the addon's global "Client Area Language" setting
+ * (see Settings::client()).
  */
 class Translator
 {
     private const DEFAULT_LANGUAGE = 'english';
+
+    /** Every language with a lang/{language}.php file, as dropdown values. */
+    public const LANGUAGES = [
+        'english', 'french', 'german', 'spanish', 'italian', 'dutch', 'portuguese-pt', 'portuguese-br',
+        'russian', 'czech', 'hungarian', 'romanian', 'danish', 'swedish', 'norwegian', 'croatian',
+        'estonian', 'macedonian', 'catalan', 'ukranian', 'arabic', 'azerbaijani', 'chinese', 'farsi',
+        'hebrew', 'turkish',
+    ];
 
     /**
      * Always merges the requested language OVER the English baseline, so a
