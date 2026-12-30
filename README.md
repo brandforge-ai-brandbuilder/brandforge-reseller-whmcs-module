@@ -82,18 +82,21 @@ WHMCS provisioning and addon module that connects WHMCS product lifecycle events
 
 ## Configuration Options
 
-Set per-product under `Admin → Products/Services → [Product] → Module Settings`:
+Settings are made **once, globally**, under `Setup → Addon Modules → BrandForge Package Sync → Configure`:
 
 | Option | Description | Default |
 |---|---|---|
-| Godmode API URL | Base URL for the Godmode API (no trailing slash) | `https://brandforge.software` |
-| Godmode API Key | Bearer token for authentication | — |
-| Debug Mode | Log all API calls to the WHMCS Module Log | Off |
-| Brand Name | Label shown in the client area (white-label branding) | `BrandForge` |
-| Brand Primary Color | Hex accent color for buttons and UI | `#6366f1` |
-| Frontend App URL | Reseller-branded app domain (e.g. `https://app.yourdomain.com`). Leave blank to use the default BrandForge URL | — |
+| Godmode API URL / API Key | Your Godmode credentials. Copied to the BrandForge server record, which every product uses; regenerate the key here and open the Package Sync page once to apply it | — |
+| Debug Mode | Log all API calls to the WHMCS Module Log, for every product | Off |
+| Brand Name | Product name shown in the client area and on the Launch button | `BrandForge` |
+| Powered By Name | Your company name in the dashboard footer's "Powered by" line. Blank = Brand Name | — |
+| Brand Primary / Accent Color | Hex colours for buttons and the header gradient. Blank accent = solid primary | `#6366f1` / — |
+| Frontend App URL | Your branded app domain (e.g. `https://app.yourdomain.com`). Blank = default BrandForge URL | — |
+| Client Area Language | Language of the client-area dashboard and SSO page | `english` |
 
-> **Tip:** Leaving Godmode API URL and API Key blank in Module Settings causes the product to inherit credentials from the server record, so you only need to configure them in one place.
+A product's `Module Settings` tab has **one field only: Godmode Plan Code (Addons only)**. It's needed only when the module is assigned to a WHMCS Addon, because Package Sync can't map addons. Leave it blank on regular products. Branding and credentials are not set per product.
+
+> **Upgrading from an older version:** earlier versions had ten product fields, with the Plan Code in the 9th. The first time you open a product's Module Settings tab or the Package Sync page, each BrandForge product and WHMCS Addon has its Plan Code moved to the single remaining field and the old values cleared. Until then the module still reads the old layout, so nothing breaks in between. Per-product branding or credentials from the old fields are no longer used: set them in the global settings.
 
 ---
 
@@ -208,6 +211,8 @@ modules/
 │   ├── brandforge.php              # Module entry point — all WHMCS lifecycle hooks
 │   ├── hooks.php                   # WHMCS hooks → Godmode sync_service (no module command)
 │   ├── lib/
+│   │   ├── Settings.php            # Global settings, credentials, plan-code lookup
+│   │   ├── ProductConfigMigration.php # Moves old 10-field product settings to the 1-field layout
 │   │   ├── ServiceSync.php         # Builds and sends a service's current state for hooks.php
 │   │   ├── GodmodeClient.php       # HTTP client (Bearer auth, timeouts, error handling)
 │   │   ├── SsoHandler.php          # SSO URL generation with profile encoding

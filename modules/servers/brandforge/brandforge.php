@@ -22,7 +22,9 @@ require_once $libDir . 'GodmodeClient.php';
 require_once $libDir . 'Mapper.php';
 require_once $libDir . 'PackageLookup.php';
 require_once $libDir . 'PendingUpgrade.php';
+require_once $libDir . 'ProductConfigMigration.php';
 require_once $libDir . 'ServiceRepository.php';
+require_once $libDir . 'Settings.php';
 require_once $libDir . 'SsoHandler.php';
 require_once $libDir . 'Translator.php';
 
@@ -31,7 +33,9 @@ use BrandForge\Logger;
 use BrandForge\Mapper;
 use BrandForge\PackageLookup;
 use BrandForge\PendingUpgrade;
+use BrandForge\ProductConfigMigration;
 use BrandForge\ServiceRepository;
+use BrandForge\Settings;
 use BrandForge\SsoHandler;
 use BrandForge\Translator;
 use BrandForge\Exceptions\GodmodeApiException;
@@ -43,35 +47,28 @@ use BrandForge\Exceptions\GodmodeApiException;
 /**
  * Build a GodmodeClient from the module params.
  *
- * Config options (product-level) take precedence over server record fields
- * so that TestConnection (which only receives server fields) also works.
+ * Credentials come from the server record, which the addon keeps in step
+ * with its own API URL / key settings (see Settings::credentials()).
  */
 function brandforge_buildClient(array $params): GodmodeClient
 {
-    // ?: falls back on empty string too, unlike ?? which only catches null.
-    // This means leaving Module Settings blank will auto-use the server record credentials.
-    $apiUrl    = trim((string) ($params['configoption1'] ?? '')) ?: trim((string) ($params['serverhostname'] ?? ''));
-    $apiKey    = trim((string) ($params['configoption2'] ?? '')) ?: trim((string) ($params['serverpassword']  ?? ''));
-    $debugMode = ($params['configoption3'] ?? 'no') === 'on';
+    $creds = Settings::credentials(
+        (string) ($params['serverhostname'] ?? ''),
+        (string) ($params['serverpassword'] ?? '')
+    );
 
-    // Server record stores bare hostname (e.g. brandforge.software); prepend https:// if missing.
-    if ($apiUrl !== '' && !preg_match('#^https?://#i', $apiUrl)) {
-        $apiUrl = 'https://' . $apiUrl;
-    }
-
-    return new GodmodeClient($apiUrl, $apiKey, new Logger($debugMode));
+    return new GodmodeClient($creds['url'], $creds['key'], new Logger(Settings::client()['debug']));
 }
 
 /**
- * Manual "Godmode Plan Code (Addons only)" override — configoption9. Only
- * ever set on a WHMCS Addon, where Package Sync has no mapping to offer
- * (see the config.json comment above configoption9's definition). Returns
- * '' when unset, so every caller can treat it as "fall through to
- * PackageLookup" with a single ?: / === '' check.
+ * Manual "Godmode Plan Code (Addons only)" override, the product's only
+ * Module Settings field. Only ever set on a WHMCS Addon, where Package Sync
+ * has no mapping to offer. Returns '' when unset, so every caller can treat
+ * it as "fall through to PackageLookup" with a single ?: / === '' check.
  */
 function brandforge_planCodeOverride(array $params): string
 {
-    return trim((string) ($params['configoption9'] ?? ''));
+    return Settings::planCode($params);
 }
 
 /**
@@ -147,85 +144,20 @@ function brandforge_MetaData(): array
 
 function brandforge_ConfigOptions(): array
 {
+    // Products still in the old ten-field layout would show their old API
+    // URL in the Plan Code box. Move them before WHMCS draws the tab.
+    ProductConfigMigration::runOnce();
+
     return [
-        'Godmode API URL' => [
-            'Type'        => 'text',
-            'Size'        => 60,
-            'Default'     => 'https://brandforge.software',
-            'Description' => 'Base URL for the Godmode API (no trailing slash)',
-        ],
-        'Godmode API Key' => [
-            'Type'        => 'password',
-            'Size'        => 60,
-            'Default'     => '',
-            'Description' => 'Bearer token for Godmode API authentication',
-        ],
-        'Debug Mode' => [
-            'Type'        => 'yesno',
-            'Default'     => 'no',
-            'Description' => 'Enable verbose logging to the WHMCS Module Log',
-        ],
-        'Brand Name' => [
-            'Type'        => 'text',
-            'Size'        => 40,
-            'Default'     => 'BrandForge',
-            'Description' => 'Displayed name in the client area (reseller branding)',
-        ],
-        'Brand Primary Color' => [
-            'Type'        => 'text',
-            'Size'        => 10,
-            'Default'     => '#6366f1',
-            'Description' => 'Hex colour for buttons and accents (e.g. #6366f1)',
-        ],
-        'Frontend App URL' => [
-            'Type'        => 'text',
-            'Size'        => 60,
-            'Default'     => '',
-            'Description' => 'Reseller branded app URL (e.g. https://app.yourdomain.com). '
-                           . 'Leave blank to use the default BrandForge URL.',
-        ],
-        'Brand Accent Color' => [
-            'Type'        => 'text',
-            'Size'        => 10,
-            'Default'     => '',
-            'Description' => 'Gradient end color for buttons and header (hex, e.g. #8b5cf6). '
-                           . 'Leave blank to use Brand Primary Color as a solid (no gradient).',
-        ],
-        // Language for the client-area dashboard/SSO page text (Launch button,
-        // status labels, etc.) — WHMCS has no built-in mechanism for this on
-        // provisioning modules (unlike the admin-side Package Sync addon page,
-        // which follows the logged-in admin's own WHMCS language automatically).
-        // Pre-filled by One-Click Setup the same way Brand Name is; a reseller
-        // can still override it per product.
+        // The only per-product setting. Everything reseller-wide is set once:
+        // branding on the addon's Configure page, credentials on the server
+        // record (see lib/Settings.php). WHMCS stores these fields by
+        // position, so this is configoption1; any field added later must go
+        // AFTER it, never before.
         //
-        // All 26 languages this WHMCS install's client area supports now have
-        // a lang file (see lang/) — AI-drafted first passes, not yet reviewed
-        // by native speakers (see the header comment in each
-        // lang/{language}.php file, and note Arabic/Farsi/Hebrew explicitly
-        // flag that RTL arrow-direction convention hasn't been reviewed
-        // either). Add a 27th by dropping in lang/{language}.php (see
-        // lib/Translator.php) and adding its exact filename (no .php) here.
-        'Client Area Language' => [
-            'Type'        => 'dropdown',
-            'Options'     => 'english,french,german,spanish,italian,dutch,portuguese-pt,portuguese-br,russian,czech,hungarian,romanian,danish,swedish,norwegian,croatian,estonian,macedonian,catalan,ukranian,arabic,azerbaijani,chinese,farsi,hebrew,turkish',
-            'Default'     => 'english',
-            'Description' => 'Language for the client-area dashboard and SSO launch page text. AI-drafted first pass for non-English options — recommend native-speaker review before relying on them.',
-        ],
-        // Added last, deliberately — WHMCS ConfigOptions() are POSITIONAL
-        // (code reads $params['configoption1'], 'configoption2', … by
-        // index, not by this label). Inserting a new field anywhere before
-        // the end would silently shift every configoptionN index below it,
-        // scrambling the stored values on every product/addon already
-        // configured. New fields must always be appended at the end — see
-        // configoption9 in brandforge_resolvePlanCode() below.
-        //
-        // Manual override for the Godmode plan_code. Package Sync's
-        // mod_brandforge_packages mapping only ever links Godmode plans to
-        // regular WHMCS Products (tblproducts) — WHMCS Product Addons live
-        // in a separate table (tbladdons) that Package Sync never touches,
-        // so an addon has no synced mapping to fall back on. Leave this
-        // blank on a regular product (PackageLookup handles it); set it on
-        // an addon so brandforge_resolvePlanCode() has something to resolve.
+        // Package Sync maps Godmode plans only to regular WHMCS Products
+        // (tblproducts). A WHMCS Product Addon (tbladdons) has no synced
+        // mapping, so its plan_code is entered here.
         'Godmode Plan Code (Addons only)' => [
             'Type'        => 'text',
             'Size'        => 30,
@@ -235,23 +167,6 @@ function brandforge_ConfigOptions(): array
                            . 'exact plan_code slug from Godmode\'s package list (Provisioning &gt; Packages). '
                            . 'Leave blank for a regular product (its mapping comes from BrandForge Package '
                            . 'Sync instead).',
-        ],
-        // Also appended last (see the comment above) — kept deliberately
-        // separate from "Brand Name". Brand Name is the PRODUCT'S name as
-        // shown to the customer (header title, "Launch %s" button, SSO page
-        // text) — e.g. a reseller might call the product itself
-        // "BrandBuilder". "Powered By Name" is who the customer buys FROM
-        // (the reseller's own company name) and only ever appears in the
-        // dashboard footer's "Powered by %s" line — e.g. "CloudHosti". Left
-        // blank, the footer falls back to Brand Name, so existing setups
-        // that never set this keep behaving exactly as before.
-        'Powered By Name' => [
-            'Type'        => 'text',
-            'Size'        => 40,
-            'Default'     => '',
-            'Description' => 'Reseller/company name shown in the dashboard footer\'s "Powered by" line '
-                           . '(e.g. your own company name, distinct from the product name set in Brand '
-                           . 'Name). Leave blank to reuse Brand Name.',
         ],
     ];
 }
@@ -635,9 +550,10 @@ function brandforge_ClientArea(array $params): array
     $serviceId = (int) ($params['serviceid'] ?? 0);
     $service   = ServiceRepository::findByServiceId($serviceId);
 
-    $brandName    = trim((string) ($params['configoption4'] ?? '')) ?: 'BrandForge';
-    $poweredByName = trim((string) ($params['configoption10'] ?? '')) ?: $brandName;
-    $t         = Translator::strings((string) ($params['configoption8'] ?? 'english'));
+    $settings      = Settings::client();
+    $brandName     = $settings['brand_name'];
+    $poweredByName = $settings['powered_by'];
+    $t             = Translator::strings($settings['language']);
 
     // Base vars available to both provisioned and unprovisioned states.
     $vars = [
@@ -645,9 +561,8 @@ function brandforge_ClientArea(array $params): array
         'service_status' => $params['status'] ?? $t['status_unknown'],
         'service_id'     => $serviceId,
         'brand_name'            => $brandName,
-        'brand_color'           => $params['configoption5'] ?? '#6366f1',
-        'brand_color_secondary' => trim((string) ($params['configoption7'] ?? ''))
-                                   ?: ($params['configoption5'] ?? '#6366f1'),
+        'brand_color'           => $settings['brand_color'],
+        'brand_color_secondary' => $settings['brand_accent'],
         'lang'           => $t,
         'lang_launch'          => sprintf($t['launch'], $brandName),
         'lang_powered_by'      => sprintf($t['powered_by'], $poweredByName),
@@ -678,7 +593,7 @@ function brandforge_ClientArea(array $params): array
     // Pre-generate SSO URL so the Launch button is a direct link in the template.
     $ssoUrl      = '';
     $ssoError    = '';
-    $frontendUrl = trim((string) ($params['configoption6'] ?? ''));
+    $frontendUrl = $settings['frontend_url'];
     $client      = brandforge_buildClient($params);
     try {
         $handler = new SsoHandler($client);
@@ -755,8 +670,9 @@ function brandforge_ClientArea(array $params): array
 
 function brandforge_ClientAreaCustomButtonArray(array $params): array
 {
-    $brandName = trim((string) ($params['configoption4'] ?? '')) ?: 'BrandForge';
-    $t         = Translator::strings((string) ($params['configoption8'] ?? 'english'));
+    $settings  = Settings::client();
+    $brandName = $settings['brand_name'];
+    $t         = Translator::strings($settings['language']);
     return [
         sprintf($t['launch'], $brandName) => 'LaunchBrandForge',
         $t['view_workspace']              => 'ViewWorkspace',
@@ -776,10 +692,11 @@ function brandforge_doSso(array $params, string $returnPath = ''): array
     $error     = '';
     $service   = brandforge_loadService($serviceId, $error);
 
-    $brandName  = trim((string) ($params['configoption4'] ?? '')) ?: 'BrandForge';
-    $brandColor = trim((string) ($params['configoption5'] ?? '')) ?: '#6366f1';
-    $brandAccent = trim((string) ($params['configoption7'] ?? '')) ?: $brandColor;
-    $t           = Translator::strings((string) ($params['configoption8'] ?? 'english'));
+    $settings    = Settings::client();
+    $brandName   = $settings['brand_name'];
+    $brandColor  = $settings['brand_color'];
+    $brandAccent = $settings['brand_accent'];
+    $t           = Translator::strings($settings['language']);
 
     $baseVars = [
         'brand_name'   => $brandName,
@@ -797,7 +714,7 @@ function brandforge_doSso(array $params, string $returnPath = ''): array
         ];
     }
 
-    $frontendUrl = trim((string) ($params['configoption6'] ?? ''));
+    $frontendUrl = $settings['frontend_url'];
     try {
         $handler = new SsoHandler(brandforge_buildClient($params));
         $url     = $handler->getLoginUrl(

@@ -17,6 +17,9 @@ require_once $_serverLib . 'Exceptions.php';
 require_once $_serverLib . 'Logger.php';
 require_once $_serverLib . 'GodmodeClient.php';
 require_once $_serverLib . 'ServiceRepository.php';
+require_once $_serverLib . 'Settings.php';
+require_once $_serverLib . 'ProductConfigMigration.php';
+require_once $_serverLib . 'Translator.php';
 
 // Addon lib
 $_addonLib = __DIR__ . '/lib/';
@@ -28,8 +31,11 @@ require_once $_addonLib . 'WhmcsServerManager.php';
 use BrandForge\GodmodeClient;
 use BrandForge\Logger;
 use BrandForge\ServiceRepository;
+use BrandForge\Settings;
+use BrandForge\Translator;
 use BrandForge\Addon\PackageRepository;
 use BrandForge\Addon\PackageSync;
+use BrandForge\ProductConfigMigration;
 use BrandForge\Addon\WhmcsProductManager;
 use BrandForge\Addon\WhmcsServerManager;
 use WHMCS\Database\Capsule;
@@ -102,6 +108,52 @@ function brandforge_config(): array
                 'Default'      => 'no',
                 'Description'  => $t['bf_cfg_debug_mode_desc'],
             ],
+            // Global client-area branding, used by every BrandForge product
+            // whose own Module Settings field is left blank (see
+            // servers/brandforge/lib/Settings.php). Keyed by name, not
+            // position, so new fields can go anywhere.
+            'default_brand_name' => [
+                'FriendlyName' => $t['bf_cfg_brand_name'],
+                'Type'         => 'text',
+                'Size'         => 40,
+                'Default'      => 'BrandForge',
+                'Description'  => $t['bf_cfg_brand_name_desc'],
+            ],
+            'default_powered_by' => [
+                'FriendlyName' => $t['bf_cfg_powered_by'],
+                'Type'         => 'text',
+                'Size'         => 40,
+                'Default'      => '',
+                'Description'  => $t['bf_cfg_powered_by_desc'],
+            ],
+            'default_brand_color' => [
+                'FriendlyName' => $t['bf_cfg_brand_color'],
+                'Type'         => 'text',
+                'Size'         => 10,
+                'Default'      => '#6366f1',
+                'Description'  => $t['bf_cfg_brand_color_desc'],
+            ],
+            'default_brand_accent' => [
+                'FriendlyName' => $t['bf_cfg_brand_accent'],
+                'Type'         => 'text',
+                'Size'         => 10,
+                'Default'      => '',
+                'Description'  => $t['bf_cfg_brand_accent_desc'],
+            ],
+            'default_frontend_url' => [
+                'FriendlyName' => $t['bf_cfg_frontend_url'],
+                'Type'         => 'text',
+                'Size'         => 60,
+                'Default'      => '',
+                'Description'  => $t['bf_cfg_frontend_url_desc'],
+            ],
+            'default_language' => [
+                'FriendlyName' => $t['bf_cfg_language'],
+                'Type'         => 'dropdown',
+                'Options'      => implode(',', Translator::LANGUAGES),
+                'Default'      => 'english',
+                'Description'  => $t['bf_cfg_language_desc'],
+            ],
         ],
     ];
 }
@@ -139,7 +191,7 @@ function brandforge_deactivate(): array
 
 function brandforge_upgrade(array $vars): void
 {
-    // Reserved for future schema migrations.
+    ProductConfigMigration::runOnce();
 }
 
 // ---------------------------------------------------------------------------
@@ -157,6 +209,22 @@ function brandforge_output(array $vars): void
 
     $client = new GodmodeClient($apiUrl, $apiKey, new Logger($debugMode));
     $sync   = new PackageSync($client);
+
+    // The server record is where every product reads its credentials from:
+    // keep it in step with the API URL / key saved on this addon's
+    // Configure page (e.g. after the reseller regenerates their key).
+    if ($apiUrl !== '' && $apiKey !== '') {
+        try {
+            WhmcsServerManager::syncCredentials($apiUrl, $apiKey);
+        } catch (\Exception $e) {
+            // Non-fatal: the page and its actions still work.
+        }
+    }
+
+    // Products / WHMCS Addons set up by older module versions still carry the
+    // old ten Module Settings fields: move their Plan Code to its new slot and
+    // blank the rest. Only touches rows still in the old layout.
+    ProductConfigMigration::runOnce();
 
     $token = $_SESSION['token'] ?? '';
 
@@ -192,6 +260,8 @@ function brandforge_output(array $vars): void
                         $groupId = WhmcsServerManager::findOrCreateServerGroup();
                         if (WhmcsServerManager::getServer() === null) {
                             WhmcsServerManager::createServer($apiUrl, $apiKey, $groupId);
+                        } else {
+                            WhmcsServerManager::syncCredentials($apiUrl, $apiKey);
                         }
 
                         // 3. Sync all packages from Godmode
@@ -208,9 +278,7 @@ function brandforge_output(array $vars): void
                             try {
                                 $newId = WhmcsProductManager::createProductFull(
                                     $m->godmode_name,
-                                    $groupId,
-                                    $apiUrl,
-                                    $apiKey
+                                    $groupId
                                 );
                                 PackageRepository::setWhmcsProduct($m->godmode_package_id, $newId);
                                 $created++;
@@ -243,9 +311,7 @@ function brandforge_output(array $vars): void
                             try {
                                 $newId = WhmcsProductManager::createProductFull(
                                     $m->godmode_name,
-                                    $groupId,
-                                    $apiUrl,
-                                    $apiKey
+                                    $groupId
                                 );
                                 PackageRepository::setWhmcsProduct($m->godmode_package_id, $newId);
                                 $created++;

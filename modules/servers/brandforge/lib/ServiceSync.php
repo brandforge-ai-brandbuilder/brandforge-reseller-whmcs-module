@@ -54,9 +54,9 @@ class ServiceSync
 
             $productId = (int) ($hosting->packageid ?? $record->whmcs_product_id);
             $product   = Capsule::table('tblproducts')->where('id', $productId)->first();
-            $client    = self::buildClient($product, $hosting ? (int) $hosting->server : 0);
+            $client    = self::buildClient($hosting ? (int) $hosting->server : 0);
             if ($client === null) {
-                self::logFailure($serviceId, $event, 'no Godmode API URL/key configured for this product or server');
+                self::logFailure($serviceId, $event, 'no Godmode API URL/key on the BrandForge server record');
                 return;
             }
 
@@ -95,7 +95,7 @@ class ServiceSync
      */
     private static function snapshot(\stdClass $record, ?\stdClass $product, int $serviceId, string $status, string $event): array
     {
-        $planCode = trim((string) ($product->configoption9 ?? ''))
+        $planCode = Settings::planCode((array) ($product ?? []))
             ?: (string) (PackageLookup::packageSlug((int) $record->whmcs_product_id) ?? '');
 
         $payload = [
@@ -142,35 +142,28 @@ class ServiceSync
     }
 
     /**
-     * Same credential rules as brandforge_buildClient(): the product's
-     * Module Settings first, then the server record the service sits on.
+     * Same credential rules as brandforge_buildClient() (Settings::credentials()):
+     * the server the service sits on, else the BrandForge server record.
      */
-    private static function buildClient(?\stdClass $product, int $serverId): ?GodmodeClient
+    private static function buildClient(int $serverId): ?GodmodeClient
     {
-        $apiUrl = trim((string) ($product->configoption1 ?? ''));
-        $apiKey = trim((string) ($product->configoption2 ?? ''));
+        $server = $serverId > 0 ? Capsule::table('tblservers')->where('id', $serverId)->first() : null;
+        $creds  = Settings::credentials(
+            $server ? (string) $server->hostname : '',
+            $server && \function_exists('decrypt') ? (string) \decrypt($server->password) : ''
+        );
 
-        if ($apiUrl === '' || $apiKey === '') {
-            $server = $serverId > 0
-                ? Capsule::table('tblservers')->where('id', $serverId)->first()
-                : Capsule::table('tblservers')->where('type', 'brandforge')->where('disabled', 0)->orderBy('id')->first();
-
-            if ($server) {
-                $apiUrl = $apiUrl ?: trim((string) $server->hostname);
-                $apiKey = $apiKey ?: trim((string) (\function_exists('decrypt') ? \decrypt($server->password) : ''));
-            }
-        }
-
-        if ($apiUrl === '' || $apiKey === '') {
+        if ($creds['url'] === '' || $creds['key'] === '') {
             return null;
         }
-        if (!preg_match('#^https?://#i', $apiUrl)) {
-            $apiUrl = 'https://' . $apiUrl;
-        }
 
-        $debugMode = (($product->configoption3 ?? 'no') === 'on');
-
-        return new GodmodeClient($apiUrl, $apiKey, new Logger($debugMode), self::TIMEOUT_SECONDS, self::CONNECT_TIMEOUT);
+        return new GodmodeClient(
+            $creds['url'],
+            $creds['key'],
+            new Logger(Settings::client()['debug']),
+            self::TIMEOUT_SECONDS,
+            self::CONNECT_TIMEOUT
+        );
     }
 
     private static function logFailure(int $serviceId, string $event, string $message): void
