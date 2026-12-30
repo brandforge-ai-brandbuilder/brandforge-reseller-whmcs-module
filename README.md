@@ -96,7 +96,7 @@ Settings are made **once, globally**, under `Setup → Addon Modules → BrandFo
 
 A product's `Module Settings` tab has **one field only: Godmode Plan Code (Addons only)**. It's needed only when the module is assigned to a WHMCS Addon, because Package Sync can't map addons. Leave it blank on regular products. Branding and credentials are not set per product.
 
-> **Upgrading from an older version:** earlier versions had ten product fields, with the Plan Code in the 9th. The first time you open the Package Sync page, each BrandForge product and WHMCS Addon has its Plan Code moved to the single remaining field and the old values cleared. Until then the module still reads the old layout, so nothing breaks in between. Per-product branding or credentials from the old fields are no longer used: set them in the global settings.
+> **Upgrading from an older version:** earlier versions had ten product fields, with the Plan Code in the 9th. The first time you open a product's Module Settings tab or the Package Sync page, each BrandForge product and WHMCS Addon has its Plan Code moved to the single remaining field and the old values cleared. Until then the module still reads the old layout, so nothing breaks in between. Per-product branding or credentials from the old fields are no longer used: set them in the global settings.
 
 ---
 
@@ -212,6 +212,7 @@ modules/
 │   ├── hooks.php                   # WHMCS hooks → Godmode sync_service (no module command)
 │   ├── lib/
 │   │   ├── Settings.php            # Global settings, credentials, plan-code lookup
+│   │   ├── ProductConfigMigration.php # Moves old 10-field product settings to the 1-field layout
 │   │   ├── ServiceSync.php         # Builds and sends a service's current state for hooks.php
 │   │   ├── GodmodeClient.php       # HTTP client (Bearer auth, timeouts, error handling)
 │   │   ├── SsoHandler.php          # SSO URL generation with profile encoding
@@ -227,7 +228,6 @@ modules/
 └── addons/brandforge/
     ├── brandforge.php              # Addon entry point + admin page (One-Click Setup)
     └── lib/
-        ├── ProductConfigMigration.php # Moves old 10-field product settings to the 1-field layout
         ├── PackageRepository.php   # mod_brandforge_packages CRUD
         ├── PackageSync.php         # Godmode → WHMCS package sync orchestration
         ├── WhmcsProductManager.php # WHMCS product creation and group management

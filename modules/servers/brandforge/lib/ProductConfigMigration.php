@@ -1,8 +1,7 @@
 <?php
 
-namespace BrandForge\Addon;
+namespace BrandForge;
 
-use BrandForge\Settings;
 use WHMCS\Database\Capsule;
 
 /**
@@ -16,10 +15,30 @@ use WHMCS\Database\Capsule;
  * Only rows still in the old layout (Settings::isLegacyLayout()) are
  * touched, so running it again changes nothing. The module reads both
  * layouts (Settings::planCode()), so nothing breaks before this has run.
+ *
+ * Runs when a product's Module Settings tab is drawn (brandforge_ConfigOptions())
+ * and when the addon's Package Sync page opens, whichever comes first.
  */
 class ProductConfigMigration
 {
-    private const MODULE = 'brandforge';
+    private const MODULE      = 'brandforge';
+    private const SERVER_GROUP = 'BrandForge Servers';
+
+    private static bool $ran = false;
+
+    /** run(), at most once per request. Never throws. */
+    public static function runOnce(): void
+    {
+        if (self::$ran) {
+            return;
+        }
+        self::$ran = true;
+        try {
+            self::run();
+        } catch (\Throwable $e) {
+            // The module reads both layouts; retried on the next request.
+        }
+    }
 
     /** @return array{products:int, addons:int} rows moved */
     public static function run(): array
@@ -40,10 +59,21 @@ class ProductConfigMigration
             for ($n = 2; $n <= 10; $n++) {
                 $values['configoption' . $n] = '';
             }
+            // Older One-Click Setup versions left the server group empty.
+            $groupId = self::serverGroupId();
+            if ((int) ($options['servergroup'] ?? 0) === 0 && $groupId > 0) {
+                $values['servergroup'] = $groupId;
+            }
             Capsule::table('tblproducts')->where('id', $row->id)->update($values);
             $moved++;
         }
         return $moved;
+    }
+
+    private static function serverGroupId(): int
+    {
+        $group = Capsule::table('tblservergroups')->where('name', self::SERVER_GROUP)->first();
+        return $group ? (int) $group->id : 0;
     }
 
     /** WHMCS Product Addons keep module settings in tblmodule_configuration. */

@@ -18,7 +18,7 @@ use WHMCS\Database\Capsule;
  *
  * Older module versions had ten product fields, with the plan code in
  * configoption9. planCode() reads both layouts, so a product works before
- * the addon has moved its data (see Addon\ProductConfigMigration).
+ * the addon has moved its data (see ProductConfigMigration).
  */
 class Settings
 {

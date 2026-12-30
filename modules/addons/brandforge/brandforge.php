@@ -18,13 +18,13 @@ require_once $_serverLib . 'Logger.php';
 require_once $_serverLib . 'GodmodeClient.php';
 require_once $_serverLib . 'ServiceRepository.php';
 require_once $_serverLib . 'Settings.php';
+require_once $_serverLib . 'ProductConfigMigration.php';
 require_once $_serverLib . 'Translator.php';
 
 // Addon lib
 $_addonLib = __DIR__ . '/lib/';
 require_once $_addonLib . 'PackageRepository.php';
 require_once $_addonLib . 'PackageSync.php';
-require_once $_addonLib . 'ProductConfigMigration.php';
 require_once $_addonLib . 'WhmcsProductManager.php';
 require_once $_addonLib . 'WhmcsServerManager.php';
 
@@ -35,7 +35,7 @@ use BrandForge\Settings;
 use BrandForge\Translator;
 use BrandForge\Addon\PackageRepository;
 use BrandForge\Addon\PackageSync;
-use BrandForge\Addon\ProductConfigMigration;
+use BrandForge\ProductConfigMigration;
 use BrandForge\Addon\WhmcsProductManager;
 use BrandForge\Addon\WhmcsServerManager;
 use WHMCS\Database\Capsule;
@@ -191,11 +191,7 @@ function brandforge_deactivate(): array
 
 function brandforge_upgrade(array $vars): void
 {
-    try {
-        ProductConfigMigration::run();
-    } catch (\Exception $e) {
-        // Retried on the next Package Sync page load.
-    }
+    ProductConfigMigration::runOnce();
 }
 
 // ---------------------------------------------------------------------------
@@ -228,11 +224,7 @@ function brandforge_output(array $vars): void
     // Products / WHMCS Addons set up by older module versions still carry the
     // old ten Module Settings fields: move their Plan Code to its new slot and
     // blank the rest. Only touches rows still in the old layout.
-    try {
-        ProductConfigMigration::run();
-    } catch (\Exception $e) {
-        // Non-fatal: the module reads both layouts.
-    }
+    ProductConfigMigration::runOnce();
 
     $token = $_SESSION['token'] ?? '';
 

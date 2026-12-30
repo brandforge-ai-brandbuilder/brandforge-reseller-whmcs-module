@@ -22,6 +22,7 @@ require_once $libDir . 'GodmodeClient.php';
 require_once $libDir . 'Mapper.php';
 require_once $libDir . 'PackageLookup.php';
 require_once $libDir . 'PendingUpgrade.php';
+require_once $libDir . 'ProductConfigMigration.php';
 require_once $libDir . 'ServiceRepository.php';
 require_once $libDir . 'Settings.php';
 require_once $libDir . 'SsoHandler.php';
@@ -32,6 +33,7 @@ use BrandForge\Logger;
 use BrandForge\Mapper;
 use BrandForge\PackageLookup;
 use BrandForge\PendingUpgrade;
+use BrandForge\ProductConfigMigration;
 use BrandForge\ServiceRepository;
 use BrandForge\Settings;
 use BrandForge\SsoHandler;
@@ -142,6 +144,10 @@ function brandforge_MetaData(): array
 
 function brandforge_ConfigOptions(): array
 {
+    // Products still in the old ten-field layout would show their old API
+    // URL in the Plan Code box. Move them before WHMCS draws the tab.
+    ProductConfigMigration::runOnce();
+
     return [
         // The only per-product setting. Everything reseller-wide is set once:
         // branding on the addon's Configure page, credentials on the server
